@@ -1,4 +1,4 @@
- name: Windows RDP Tailscale
+name: Windows RDP Tailscale
 
 on:
   workflow_dispatch:
