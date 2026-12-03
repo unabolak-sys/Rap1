@@ -1,0 +1,46 @@
+ name: Windows RDP Tailscale
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: 'Nama komputer di Tailscale (ubah jika jalan bersamaan)'
+        required: true
+        default: 'rdp-github-1'
+      rdp_password:
+        description: 'Password login RDP Windows'
+        required: true
+        default: 'P@ssw0rdRDP123!'
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Hubungkan ke Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          args: --hostname=${{ github.event.inputs.hostname }}
+
+      - name: Aktifkan RDP dan Buat User Admin
+        run: |
+          net user runneradmin "${{ github.event.inputs.rdp_password }}"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+
+      - name: Tampilkan Info Koneksi RDP
+        run: |
+          $tsIP = tailscale ip -4
+          Write-Host "=========================================="
+          Write-Host "RDP SIAP DIGUNAKAN"
+          Write-Host "IP Tailscale : $tsIP"
+          Write-Host "Hostname     : ${{ github.event.inputs.hostname }}"
+          Write-Host "Username     : runneradmin"
+          Write-Host "=========================================="
+
+      - name: Jaga Sesi Tetap Aktif (Maks 6 Jam)
+        run: |
+          Start-Sleep -Seconds 21000
