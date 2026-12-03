@@ -10,7 +10,7 @@ on:
       rdp_password:
         description: 'Password login RDP Windows'
         required: true
-        default: 'P@ssw0rdRDP123!'
+        default: 'Richo!'
 
 jobs:
   rdp:
@@ -21,28 +21,35 @@ jobs:
       - name: Hubungkan ke Tailscale
         uses: tailscale/github-action@v3
         with:
-          authkey: ${{ secrets.TS_AUTHKEY }}
+          # Pastikan nama secret di repo kamu sesuai (TS_AUTHKEY atau TAILSCALE_AUTH_KEY)
+          authkey: ${{ secrets.TS_AUTHKEY }} 
           args: --hostname=${{ github.event.inputs.hostname }}
 
-      - name: Aktifkan RDP dan Buat User Admin
+      - name: Setup System (Create Administrator + RDP + Firewall)
         run: |
-          # 1. Aktifkan akun Administrator bawaan Windows
-          net user administrator /active:yes
+          Write-Host "🚀 Mengkonfigurasi Sistem..."
           
-          # 2. Set password untuk akun Administrator
-          net user administrator "${{ github.event.inputs.rdp_password }}"
-          
-          # 3. Pastikan akun Administrator masuk ke grup Administrators (biasanya sudah default)
-          net localgroup administrators administrator /add
-          
-          # 4. Konfigurasi RDP
+          # A. Enable RDP
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
-          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0
           
-          # Opsional: Bypass UAC untuk memastikan semua aplikasi jalan sebagai admin tanpa prompt
+          # B. Matikan Firewall (seperti di skrip sukses kamu)
+          Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
+          
+          # C. MEMBUAT USER ADMINISTRATOR BARU (TIRU DARI SKRIP SUKSES)
+          $password = ConvertTo-SecureString -String "${{ github.event.inputs.rdp_password }}" -AsPlainText -Force
+          Write-Host "👤 Membuat user Administrator..."
+          New-LocalUser -Name "Administrator" -Password $password -FullName "Administrator" -Description "RDP Admin Account"
+          
+          # Masukkan ke grup Administrators dan Remote Desktop Users
+          Add-LocalGroupMember -Group "Administrators" -Member "Administrator"
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member "Administrator"
+          
+          # D. Bypass UAC (Agar Full Mode Admin tanpa pop-up konfirmasi)
           Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name "ConsentPromptBehaviorAdmin" -Value 0
           Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name "PromptOnSecureDesktop" -Value 0
+          
+          Write-Host "✅ System Configured (User: Administrator)"
 
       - name: Tampilkan Info Koneksi RDP
         run: |
@@ -51,9 +58,10 @@ jobs:
           Write-Host "RDP SIAP DIGUNAKAN"
           Write-Host "IP Tailscale : $tsIP"
           Write-Host "Hostname     : ${{ github.event.inputs.hostname }}"
-          Write-Host "Username     : administrator"
+          Write-Host "Username     : Administrator"
           Write-Host "=========================================="
 
       - name: Jaga Sesi Tetap Aktif (Maks 6 Jam)
         run: |
-          Start-Sleep -Seconds 21000
+          # Menggunakan while loop agar tidak mati sebelum 6 jam
+          while ($true) { Start-Sleep -Seconds 60 }
